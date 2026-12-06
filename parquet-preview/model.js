@@ -1,7 +1,7 @@
-import { parquetMetadataAsync, parquetSchema } from "./vendor/hyparquet/src/metadata.js";
-import { parquetReadObjects } from "./vendor/hyparquet/src/read.js";
 import { gunzipSync } from "./vendor/fflate/esm/browser.mjs";
 import { decompress } from "./vendor/fzstd/esm/index.mjs";
+import { parquetMetadataAsync, parquetSchema } from "./vendor/hyparquet/src/metadata.js";
+import { parquetReadObjects } from "./vendor/hyparquet/src/read.js";
 
 const RANGE_BYTES = 8 * 1024 * 1024;
 const MAX_SLICE_BYTES = 128 * 1024 * 1024;
@@ -17,7 +17,10 @@ const parsers = {
 	timestampFromMicroseconds: (value) => timestamp(value, 6),
 	timestampFromNanoseconds: (value) => timestamp(value, 9),
 };
-const compressors = { GZIP: (bytes) => gunzipSync(bytes), ZSTD: (bytes) => decompress(bytes) };
+const compressors = {
+	GZIP: (bytes, size) => gunzipSync(bytes, { out: new Uint8Array(size) }),
+	ZSTD: (bytes, size) => decompress(bytes, new Uint8Array(size)),
+};
 
 export async function openParquet(host, path, signal) {
 	const byteLength = await host.fileSize(path);

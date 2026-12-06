@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import test from "node:test";
 import { openParquet } from "./model.js";
+import { readVarInt } from "./vendor/hyparquet/src/thrift.js";
 
 function diskHost(requests = []) {
 	return {
@@ -78,4 +79,71 @@ test("corrupt Parquet footer produces an explicit error", async () => {
 		),
 		/invalid.*footer/i,
 	);
+});
+
+// Catches: unbounded gzip/zstd expansion, silently truncated fixed buffers, and oversized Snappy allocation.
+test("page decompression rejects payloads larger than the header before allocating their expanded size", async () => {
+	for (const codec of ["gzip", "zstd", "snappy"]) {
+		const original = await readFile(fixture(codec));
+		// The first PyArrow page starts at byte 4. Its first two compact fields are
+		// page type and uncompressed size; keep the real compressed payload intact.
+		const cursor = { view: new DataView(original.buffer, original.byteOffset, original.byteLength), offset: 4 };
+		assert.equal(cursor.view.getUint8(cursor.offset++), 0x15);
+		readVarInt(cursor);
+		assert.equal(cursor.view.getUint8(cursor.offset++), 0x15);
+		const start = cursor.offset;
+		const expandedSize = readVarInt(cursor) / 2;
+		assert.ok(expandedSize >= 240);
+		const claimedSize = codec === "snappy" ? 128 * 1024 * 1024 + 1 : 1;
+		const encoded = [];
+		let value = claimedSize * 2;
+		do {
+			encoded.push((value % 128) | (value >= 128 ? 128 : 0));
+			value = Math.floor(value / 128);
+		} while (value);
+		const delta = encoded.length - (cursor.offset - start);
+		// Preserve file length/footer offsets: damage the unused tail of this first
+		// column chunk, which must never be reached after the first page is rejected.
+		const bytes = Buffer.concat([
+			original.subarray(0, start),
+			Buffer.from(encoded),
+			original.subarray(cursor.offset, 1000 - delta),
+			original.subarray(1000),
+		]);
+		const reader = await openParquet(
+			{
+				fileSize: async () => bytes.length,
+				readFileRange: async (_path, offset, length) => bytes.subarray(offset, offset + length).toString("base64"),
+			},
+			"oversized.parquet",
+		);
+		const NativeUint8Array = globalThis.Uint8Array;
+		const allocations = [];
+		globalThis.Uint8Array = new Proxy(NativeUint8Array, {
+			construct(target, args) {
+				if (typeof args[0] === "number") {
+					allocations.push({ size: args[0], stack: new Error().stack });
+					assert.ok(args[0] <= 128 * 1024 * 1024, "page cap must be checked before allocation");
+				}
+				return Reflect.construct(target, args);
+			},
+		});
+		try {
+			await assert.rejects(
+				reader.page(0),
+				codec === "snappy" ? /128 MiB uncompressed page limit/ : /exceeds header page size/,
+			);
+		} finally {
+			globalThis.Uint8Array = NativeUint8Array;
+		}
+		assert.ok(
+			!allocations.some(
+				({ size, stack }) =>
+					(size === expandedSize || size === expandedSize + 12) && /vendor\/(fflate|fzstd)/.test(stack),
+			),
+			`${codec} must not allocate the expanded payload`,
+		);
+		// The same production adapter must still decode an unmodified real file.
+		assert.equal((await (await openParquet(diskHost(), fixture(codec))).page(0))[0][0], "0");
+	}
 });

@@ -398,6 +398,9 @@ var rzb = function (dat, st, out) {
     var sz = (b0 >> 3) | (dat[bt + 1] << 5) | (dat[bt + 2] << 13);
     // end byte for block
     var ebt = (bt += 3) + sz;
+    // Local patch: fixed output buffers must reject overflow, not truncate it.
+    if (out && btype < 2 && sz > out.length - st.y)
+        err(0, 'Parquet zstd output exceeds header page size');
     if (btype == 1) {
         if (bt >= dat.length)
             return;
@@ -443,6 +446,8 @@ var rzb = function (dat, st, out) {
         // add literals to end - can never overlap with backreferences because unused literals always appended
         var buf = out ? out.subarray(st.y, st.y + st.m) : new u8(st.m);
         // starting point for literals
+        if (lss > buf.length)
+            err(0, 'Parquet zstd output exceeds header page size');
         var spl = buf.length - lss;
         if (lbt == 0)
             buf.set(dat.subarray(bt, bt += lss), spl);
@@ -542,6 +547,8 @@ var rzb = function (dat, st, out) {
                     else
                         off = st.o[0];
                 }
+                if (oubt + ll + ml > buf.length)
+                    err(0, 'Parquet zstd output exceeds header page size');
                 for (var i = 0; i < ll; ++i) {
                     buf[oubt + i] = buf[spl + i];
                 }
@@ -612,6 +619,7 @@ var cct = function (bufs, ol) {
  */
 export function decompress(dat, buf) {
     var bufs = [], nb = +!buf;
+    var output = buf;
     var bt = 0, ol = 0;
     for (; dat.length;) {
         var st = rzfh(dat, nb || buf);
@@ -640,13 +648,17 @@ export function decompress(dat, buf) {
                     st.w.set(blk, st.w.length - blk.length);
                 }
             }
+            if (!nb) {
+                ol += st.y;
+                buf = buf.subarray(st.y);
+            }
             bt = st.b + (st.c * 4);
         }
         else
             bt = st;
         dat = dat.subarray(bt);
     }
-    return cct(bufs, ol);
+    return output ? output.subarray(0, ol) : cct(bufs, ol);
 }
 /**
  * Decompressor for Zstandard streamed data

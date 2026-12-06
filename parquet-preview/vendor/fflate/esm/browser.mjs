@@ -259,6 +259,8 @@ var inflt = function (dat, st, buf, dict) {
                 // ensure size
                 if (resize)
                     cbuf(bt + l);
+                if (!resize && bt + l > buf.length)
+                    err(0, 'Parquet gzip output exceeds header page size');
                 // Copy over uncompressed data
                 buf.set(dat.subarray(s, t), bt);
                 // Get new bitpos, update byte count
@@ -342,8 +344,12 @@ var inflt = function (dat, st, buf, dict) {
             }
             if (!c)
                 err(2);
-            if (sym < 256)
+            if (sym < 256) {
+                // Local patch: fixed output buffers must reject overflow, not truncate it.
+                if (!resize && bt >= buf.length)
+                    err(0, 'Parquet gzip output exceeds header page size');
                 buf[bt++] = sym;
+            }
             else if (sym == 256) {
                 lpos = pos, lm = null;
                 break;
@@ -375,6 +381,8 @@ var inflt = function (dat, st, buf, dict) {
                 if (resize)
                     cbuf(bt + 131072);
                 var end = bt + add;
+                if (!resize && end > buf.length)
+                    err(0, 'Parquet gzip output exceeds header page size');
                 if (bt < dt) {
                     var shift = dl - dt, dend = Math.min(dt, end);
                     if (shift + bt < 0)

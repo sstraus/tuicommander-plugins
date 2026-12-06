@@ -121,6 +121,10 @@ function readDefinitionLevels(reader, daph, schemaPath) {
  * @returns {Uint8Array}
  */
 export function decompressPage(compressedBytes, uncompressed_page_size, codec, compressors) {
+  // Local preview budget: validate before the built-in Snappy allocation or any adapter.
+  if (!Number.isSafeInteger(uncompressed_page_size) || uncompressed_page_size < 0 || uncompressed_page_size > 128 * 1024 * 1024) {
+    throw new Error('Invalid Parquet page size (128 MiB uncompressed page limit).')
+  }
   /** @type {Uint8Array} */
   let page
   const customDecompressor = compressors?.[codec]
