@@ -146,10 +146,18 @@ async function handlePanelMessage(msg) {
   await runAction(host, repo, msg.cmd);
 }
 
-async function openDashboard(host) {
+async function openDashboard(host, refresh = false) {
   if (hostRef !== host) return;
   const request = ++panelGeneration;
   const onClose = () => { panelGeneration++; panelRef = null; };
+  const show = (html) => {
+    if (refresh) {
+      // Repository changes update in place without activating or reopening the tab.
+      if (panelRef && !panelRef.update(html)) panelRef = null;
+    } else {
+      panelRef = host.openPanel({ id: "mdkb-dash", title: "mdkb", html, onMessage: handlePanelMessage, onClose });
+    }
+  };
   const repo = host.getActiveRepo();
   if (!repo) {
     const html = buildPage("(none)", null, `
@@ -162,7 +170,7 @@ async function openDashboard(host) {
     `);
     // openPanel reuses and activates the panel with this id when one is open,
     // so the user always ends up looking at it — no update/re-open dance.
-    panelRef = host.openPanel({ id: "mdkb-dash", title: "mdkb", html, onMessage: handlePanelMessage, onClose });
+    show(html);
     return;
   }
 
@@ -170,7 +178,8 @@ async function openDashboard(host) {
   const loading = buildPage(repo.displayName, null, `
     <div class="dash-section"><div class="empty-state">Loading mdkb data for ${esc(repo.displayName)}…</div></div>
   `);
-  panelRef = host.openPanel({ id: "mdkb-dash", title: "mdkb", html: loading, onMessage: handlePanelMessage, onClose });
+  show(loading);
+  if (!panelRef) return;
 
   const data = await fetchMdkbData(host, repo.path);
   if (hostRef !== host || request !== panelGeneration || host.getActiveRepo()?.path !== repo.path) return;
@@ -221,6 +230,7 @@ export default {
     host.onStateChange((event) => {
       if (event.type !== "repo-changed") return;
       panelGeneration++;
+      if (panelRef) void openDashboard(host, true);
       void refreshTicker(host);
     });
     void refreshTicker(host);
