@@ -1,7 +1,7 @@
 {
   "id": "parquet-preview",
   "name": "Parquet Preview",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "2.0.1",
   "main": "main.js",
   "description": "Read Parquet schema and paged rows with on-demand binary reads.",

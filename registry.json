@@ -58,7 +58,7 @@
     "description": "View mdkb knowledge base status, collections, memories, and configuration in an interactive panel.",
     "author": "sstraus",
     "repo": "sstraus/tuicommander-plugins",
-    "latestVersion": "1.5.0",
+    "latestVersion": "1.5.1",
     "minAppVersion": "1.7.6",
     "capabilities": [
       "exec:cli",
@@ -71,7 +71,7 @@
       "mdkb"
     ],
     "downloadUrl": "https://github.com/sstraus/tuicommander-plugins/releases/latest/download/mdkb-dashboard.zip",
-    "contentSha256": "74c640e92c030bb0822625d60a896de1ab5f0e4feefcdf697556e81adc73389b"
+    "contentSha256": "20fab48031edb9a5a89a11f1323bab9a1ec3fc8c5314d35588557d7977b8da81"
   },
   {
     "id": "tuic-vscode-icons",
@@ -267,7 +267,7 @@
     "description": "Read Parquet schema and paged rows with on-demand binary reads.",
     "author": "sstraus",
     "repo": "sstraus/tuicommander-plugins",
-    "latestVersion": "1.0.0",
+    "latestVersion": "1.0.1",
     "minAppVersion": "2.0.1",
     "capabilities": [
       "ui:file-preview",
@@ -275,6 +275,6 @@
       "fs:read"
     ],
     "downloadUrl": "https://github.com/sstraus/tuicommander-plugins/releases/latest/download/parquet-preview.zip",
-    "contentSha256": "a483c79daf5c62a7101cc79266019d64f14320193d586cd4ce060466021d4d64"
+    "contentSha256": "780a853068d69745aaac5ba029cde7a570d66d30e4763e181ea97b43cbb4fda5"
   }
 ]

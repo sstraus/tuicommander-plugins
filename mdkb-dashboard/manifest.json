@@ -1,7 +1,7 @@
 {
   "id": "mdkb-dashboard",
   "name": "mdkb Dashboard",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "minAppVersion": "1.7.6",
   "main": "main.js",
   "description": "View the mdkb knowledge base index, collections, memories, code index, session usage, hook health, doctor findings and recall bands in an interactive panel, with one-click maintenance actions (reindex, code rebuild, re-embed, compact).",
