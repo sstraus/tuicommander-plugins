@@ -60,7 +60,7 @@ export class Projects {
           !(error instanceof GitHubError) ||
           !(
             error.status === 403 ||
-            error.types.some((type) => ["FORBIDDEN", "INSUFFICIENT_SCOPES", "SAML"].includes(type))
+            error.types.some((type) => ["FORBIDDEN", "INSUFFICIENT_SCOPES", "SAML", "NOT_FOUND"].includes(type))
           )
         )
           throw error;
