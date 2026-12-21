@@ -1,0 +1,50 @@
+{
+  "data": {
+    "viewer": {
+      "login": "sstraus",
+      "projectsV2": {
+        "nodes": [],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+        }
+      }
+    },
+    "organization": {
+      "login": "example-org",
+      "projectsV2": {
+        "nodes": [
+          {
+            "id": "PVT_example_1",
+            "title": "Project One",
+            "owner": {
+              "login": "example-org"
+            }
+          },
+          {
+            "id": "PVT_example_2",
+            "title": "Project Two",
+            "owner": {
+              "login": "example-org"
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": true,
+          "endCursor": "Mg"
+        }
+      }
+    },
+    "repository": {
+      "id": "R_kgDORSVX-A",
+      "nameWithOwner": "sstraus/tuicommander",
+      "projectsV2": {
+        "nodes": [],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+        }
+      }
+    }
+  }
+}

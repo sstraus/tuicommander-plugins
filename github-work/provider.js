@@ -5,7 +5,15 @@ import { Projects } from "./projects.js";
 
 const MAX_METADATA_PAGES = 10;
 
-export function createGitHubProvider({ accountId, repository, fetch, apiUrl, webOrigin, core }) {
+export function createGitHubProvider({
+  accountId,
+  repository,
+  fetch,
+  apiUrl,
+  webOrigin,
+  core,
+  reportDiscoveryWarning = () => {},
+}) {
   identity(repository, "issue", 1);
   if (typeof accountId !== "string" || !accountId.trim() || typeof fetch !== "function")
     throw new Error("Account and fetch port are required");
@@ -45,7 +53,7 @@ export function createGitHubProvider({ accountId, repository, fetch, apiUrl, web
     savedFilters,
     boards: [],
     async listBoards(signal) {
-      return projects.list(signal);
+      return projects.list(repository, reportDiscoveryWarning, signal);
     },
     resolveUrl: (url) => resolveUrl(url, accountId, webOrigin),
     async list(query, signal) {
@@ -65,7 +73,11 @@ export function createGitHubProvider({ accountId, repository, fetch, apiUrl, web
       if (!Array.isArray(json?.items) || typeof json.total_count !== "number")
         throw new Error("Malformed GitHub search response");
       if (json.incomplete_results) throw new Error("GitHub search returned incomplete results; narrow the query");
-      return { items: json.items.map((v) => item(v, accountId)), nextCursor: nextPage(headers, current), total: json.total_count };
+      return {
+        items: json.items.map((v) => item(v, accountId)),
+        nextCursor: nextPage(headers, current),
+        total: json.total_count,
+      };
     },
     async duplicates(title, signal) {
       if (!title.trim()) return { items: [], nextCursor: null };
@@ -84,7 +96,8 @@ export function createGitHubProvider({ accountId, repository, fetch, apiUrl, web
     },
     /** Untyped: the type picker. Typed: the fields besides the form's fixed Title and Body. */
     async createFields(itemType, signal) {
-      if (itemType == null) return [{ ...field("itemType", "Type", "enum", true, [{ id: "issue", name: "Issue" }]), required: true }];
+      if (itemType == null)
+        return [{ ...field("itemType", "Type", "enum", true, [{ id: "issue", name: "Issue" }]), required: true }];
       if (itemType !== "issue") throw new Error("Pull requests are created through the core PR flow");
       const options = async (endpoint, map) => {
         const values = [];

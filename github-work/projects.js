@@ -14,8 +14,10 @@ const PROJECT = `query Project($id:ID!,$after:String,$limit:Int!) { node(id:$id)
  ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2Field { id } } }
  ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2Field { id } } } } } } } } } }`;
 
-const SCOPE_MESSAGE = "Projects writes require the project scope. Log in again in Settings > Git & GitHub, or update your token and grant organization access.";
-const ACCESS_MESSAGE = "GitHub denied writes to this project. Grant project write and organization access, or log in again with the project scope. Reload Tasks after updating access.";
+const SCOPE_MESSAGE =
+  "Projects writes require the project scope. Log in again in Settings > Git & GitHub, or update your token and grant organization access.";
+const ACCESS_MESSAGE =
+  "GitHub denied writes to this project. Grant project write and organization access, or log in again with the project scope. Reload Tasks after updating access.";
 
 /** Projects metadata is always read from GitHub, never inferred from issue state. */
 export class Projects {
@@ -30,27 +32,89 @@ export class Projects {
     if (this.client.oauthScopes && !this.client.oauthScopes.includes("project")) return SCOPE_MESSAGE;
     return this.writeDenials.get(projectId) ?? null;
   }
-  async list(signal) {
-    const boards = [];
+  async pages(query, variables, select, visit, signal) {
     const cursors = new Set();
     let after = null;
-    do {
-      const data = await this.client.graphql(
-        'query UserProjects($after:String) { viewer { projectsV2(first:100,after:$after) { nodes { id title } pageInfo { hasNextPage endCursor } } } }',
-        { after }, signal,
-      );
-      const page = data.viewer?.projectsV2;
-      if (!Array.isArray(page?.nodes) || !page.pageInfo) throw new Error('Invalid GitHub Projects response');
-      for (const node of page.nodes) {
-        if (typeof node?.id !== 'string' || typeof node.title !== 'string') throw new Error('Invalid GitHub project');
-        if (!boards.some((board) => board.id === node.id)) boards.push({ id: node.id, name: node.title, fieldId: '', columns: [] });
-      }
-      if (!page.pageInfo.hasNextPage) return boards;
+    for (let count = 0; count < 100; count++) {
+      const data = await this.client.graphql(query, { ...variables, after }, signal);
+      const page = select(data);
+      if (!Array.isArray(page?.nodes) || !page.pageInfo) throw new Error("Invalid GitHub discovery response");
+      for (const node of page.nodes) visit(node);
+      if (!page.pageInfo.hasNextPage) return;
       after = page.pageInfo.endCursor;
-      if (!after || cursors.has(after)) throw new Error('GitHub Projects cursor did not advance');
+      if (!after || cursors.has(after)) throw new Error("GitHub discovery cursor did not advance");
       cursors.add(after);
-    } while (cursors.size <= 100);
-    throw new Error('GitHub Projects discovery exceeds 100 pages');
+    }
+    throw new Error("GitHub discovery exceeds 100 pages");
+  }
+  async list(repository, reportWarning, signal) {
+    const boards = new Map();
+    const owners = [{ label: "viewer", root: "viewer", variables: {}, declarations: "" }];
+    const [owner, name] = repository.split("/");
+    const reportAccess = async (label, run) => {
+      try {
+        await run();
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (
+          !(error instanceof GitHubError) ||
+          !(
+            error.status === 403 ||
+            error.types.some((type) => ["FORBIDDEN", "INSUFFICIENT_SCOPES", "SAML"].includes(type))
+          )
+        )
+          throw error;
+        reportWarning({ owner: label, message: error.message });
+      }
+    };
+    await reportAccess("viewer organizations", () =>
+      this.pages(
+        "query ProjectOwners($after:String) { viewer { login organizations(first:100,after:$after) { nodes { login } pageInfo { hasNextPage endCursor } } } }",
+        {},
+        (data) => {
+          if (typeof data.viewer?.login === "string") owners[0].label = data.viewer.login;
+          return data.viewer?.organizations;
+        },
+        (node) => {
+          if (typeof node?.login !== "string") throw new Error("Invalid GitHub organization");
+          if (!owners.some((scope) => scope.label === node.login))
+            owners.push({
+              label: node.login,
+              root: "organization(login:$login)",
+              variables: { login: node.login },
+              declarations: ",$login:String!",
+            });
+        },
+        signal,
+      ),
+    );
+    owners.push({
+      label: repository,
+      root: "repository(owner:$owner,name:$name)",
+      variables: { owner, name },
+      declarations: ",$owner:String!,$name:String!",
+    });
+    for (const scope of owners) {
+      await reportAccess(scope.label, () =>
+        this.pages(
+          `query DiscoverProjects($after:String${scope.declarations}) { source: ${scope.root} { projectsV2(first:100,after:$after) { nodes { id title owner { ... on User { login } ... on Organization { login } } } pageInfo { hasNextPage endCursor } } } }`,
+          scope.variables,
+          (data) => data.source?.projectsV2,
+          (node) => {
+            if (typeof node?.id !== "string" || typeof node.title !== "string")
+              throw new Error("Invalid GitHub project");
+            boards.set(node.id, {
+              id: node.id,
+              name: `${node.title} (${node.owner?.login ?? scope.label})`,
+              fieldId: "",
+              columns: [],
+            });
+          },
+          signal,
+        ),
+      );
+    }
+    return [...boards.values()];
   }
   async read(projectId, query, signal) {
     // Projects filtering/search differs from issue search; do not silently ignore a query.
@@ -66,7 +130,13 @@ export class Projects {
     const schemas = project.fields.nodes.flatMap((f) => {
       const kind = { TEXT: "text", DATE: "date", NUMBER: "number", SINGLE_SELECT: "enum" }[f.dataType];
       if (!kind) return [];
-      const schema = field(`project:${projectId}:${f.id}`, f.name, kind, !this.writeDisabledReason(projectId), f.options ?? []);
+      const schema = field(
+        `project:${projectId}:${f.id}`,
+        f.name,
+        kind,
+        !this.writeDisabledReason(projectId),
+        f.options ?? [],
+      );
       this.fields.set(schema.id, { projectId, fieldId: f.id, schema });
       return [schema];
     });
@@ -107,10 +177,12 @@ export class Projects {
       return await this.client.graphql(query, variables, signal);
     } catch (error) {
       // A project-local authorization rejection must never disable repository actions.
-      if (error instanceof GitHubError && (
-        error.types.some((type) => ["FORBIDDEN", "INSUFFICIENT_SCOPES"].includes(type)) ||
-        (error.status === 403 && /resource not accessible|forbidden|not authorized|permission|SAML|SSO/i.test(error.message))
-      )) {
+      if (
+        error instanceof GitHubError &&
+        (error.types.some((type) => ["FORBIDDEN", "INSUFFICIENT_SCOPES"].includes(type)) ||
+          (error.status === 403 &&
+            /resource not accessible|forbidden|not authorized|permission|SAML|SSO/i.test(error.message)))
+      ) {
         this.writeDenials.set(projectId, ACCESS_MESSAGE);
         for (const field of this.fields.values()) if (field.projectId === projectId) field.schema.editable = false;
         throw new Error(`${this.writeDisabledReason(projectId)} ${error.message}`);
@@ -128,7 +200,8 @@ export class Projects {
     if (!itemId) throw new Error("Item is not a loaded member of this project");
     const input = { projectId, itemId, fieldId };
     if (edit.value === null) {
-      return this.mutate(projectId,
+      return this.mutate(
+        projectId,
         "mutation Clear($input:ClearProjectV2ItemFieldValueInput!) { clearProjectV2ItemFieldValue(input:$input) { projectV2Item { id } } }",
         { input },
         signal,
@@ -141,7 +214,8 @@ export class Projects {
       throw new Error("Invalid project value");
     if (schema.kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error("Invalid project date");
     input.value = { [{ enum: "singleSelectOptionId", date: "date", number: "number", text: "text" }[schema.kind]]: v };
-    return this.mutate(projectId,
+    return this.mutate(
+      projectId,
       "mutation Move($input:UpdateProjectV2ItemFieldValueInput!) { updateProjectV2ItemFieldValue(input:$input) { projectV2Item { id } } }",
       { input },
       signal,

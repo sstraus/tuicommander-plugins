@@ -119,3 +119,19 @@ for fine-grained/App tokens. A mutation authorization rejection disables only th
 project's writes until Tasks reloads. Issue fields, comments and PR actions are not
 changed. Live writes remain unverified and require an explicitly authorized scratch
 project; documentation and request-contract tests are not a live write round trip.
+
+### Board discovery
+
+Tasks discovers Projects v2 owned by the signed-in user and each of their
+organizations, plus Projects linked to the configured repository. All three
+sources use the same paginated discovery path. Node IDs remove duplicates, and
+each picker name includes the project owner. An organization that refuses access
+does not hide other owners' boards. Owner-specific access refusals appear as
+warnings in the application log (`github-work`), including the account and owner.
+
+The read-only discovery fixture in `fixtures/discovery-owners.json` was recorded
+from GitHub on 2026-12-21 with `gh api graphql`. It contains no credentials, and the
+organization login, project titles and project IDs are placeholders. The
+viewer owns no projects; the organization page contains two projects and a next
+cursor. Provider discovery tests are outside the host's approved test nucleus, so
+no new regression test was added for story 3622-5537.

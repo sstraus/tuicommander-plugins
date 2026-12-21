@@ -3,7 +3,13 @@ import { accountCore, accountFetch, readConfig } from "./runtime.js";
 
 const ID = "github-work";
 const slug = (title) =>
-  title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
 
 /** Pasted issue URL → link, plus a drafted start-work brief; null for URLs this provider does not own. */
 export function urlResolver(providers) {
@@ -38,7 +44,16 @@ export function registerGitHubAccounts(host, entries) {
   const providers = [];
   try {
     for (const { id, repository, apiUrl, webOrigin } of entries) {
-      const provider = createGitHubProvider({ accountId: id, repository, fetch: accountFetch(host, id), apiUrl, webOrigin, core: accountCore(host, id) });
+      const provider = createGitHubProvider({
+        accountId: id,
+        repository,
+        fetch: accountFetch(host, id),
+        apiUrl,
+        webOrigin,
+        core: accountCore(host, id),
+        reportDiscoveryWarning: ({ owner, message }) =>
+          host.log("warn", `GitHub Projects (${id}, ${owner}): ${message}`),
+      });
       registrations.push(host.registerWorkItemProvider(provider));
       providers.push(provider);
     }

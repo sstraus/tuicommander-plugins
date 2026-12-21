@@ -1,0 +1,26 @@
+# Read-only GitHub response recorded in discovery-owners.json on 2026-12-21.
+# gh api graphql -f query="$(cat discovery-owners.graphql)"
+query {
+  viewer {
+    login
+    projectsV2(first: 2) {
+      nodes { id title owner { ... on User { login } ... on Organization { login } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+  organization(login: "example-org") {
+    login
+    projectsV2(first: 2) {
+      nodes { id title owner { ... on User { login } ... on Organization { login } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+  repository(owner: "sstraus", name: "tuicommander") {
+    id
+    nameWithOwner
+    projectsV2(first: 100) {
+      nodes { id title owner { ... on User { login } ... on Organization { login } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
