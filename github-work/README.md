@@ -87,6 +87,12 @@ Task details declare the `edit_field` action for API-editable schema fields. The
 
 Opening Tasks Board discovers the current user Projects v2 through paged `viewer.projectsV2` queries. Select a returned project in the core picker. A missing scope error names `read:project`. Discovery success tests use documented GraphQL response shapes; the insufficient-scope fixture is recorded. No live successful Projects discovery is claimed.
 
+The provider exposes read-only `boardDiscovery` presentation metadata to core Tasks:
+`concept` is `GitHub Projects`; `owners` is the exact owner/repository scope attempted
+by the last completed discovery. Aborted or failed discovery does not replace that
+scope. Core uses it to name loading and empty states, with Provider settings as the
+empty card action. Discovery algorithms and provider access checks are unchanged.
+
 ## Authenticated closure checks
 
 Account-scoped runtime ports and issue-type discovery already exist. To verify

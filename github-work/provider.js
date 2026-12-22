@@ -52,6 +52,9 @@ export function createGitHubProvider({
     },
     savedFilters,
     boards: [],
+    get boardDiscovery() {
+      return { concept: "GitHub Projects", owners: [...projects.searchedOwners] };
+    },
     async listBoards(signal) {
       return projects.list(repository, reportDiscoveryWarning, signal);
     },

@@ -231,7 +231,7 @@
       "net:http"
     ],
     "downloadUrl": "https://github.com/sstraus/tuicommander-plugins/releases/latest/download/github-work.zip",
-    "contentSha256": "2f800ff75c59cf66e3bb69ef2bda065d8598600e0958022e3ab724d3944bc6eb"
+    "contentSha256": "a59c5c47526a54a2b73bab634908ea684c6a5e95ae9576f50042eb607ff3399a"
   },
   {
     "id": "gitlab",

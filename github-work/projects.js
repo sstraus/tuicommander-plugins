@@ -27,6 +27,7 @@ export class Projects {
     this.memberships = new Map();
     this.fields = new Map();
     this.writeDenials = new Map();
+    this.searchedOwners = [];
   }
   writeDisabledReason(projectId) {
     if (this.client.oauthScopes && !this.client.oauthScopes.includes("project")) return SCOPE_MESSAGE;
@@ -114,6 +115,8 @@ export class Projects {
         ),
       );
     }
+    signal?.throwIfAborted();
+    this.searchedOwners = owners.map((scope) => scope.label);
     return [...boards.values()];
   }
   async read(projectId, query, signal) {
